@@ -452,6 +452,7 @@ enum Role {
   ADMIN
   USER
   COACH
+  SECRETAIRE
 }
 
 enum Jour {
@@ -480,4 +481,65 @@ enum ModeInscription {
   PRESENTIEL
   PONCTUEL
   GRATUIT
+}
+
+model Historique {
+  id            Int      @id @default(autoincrement())
+  adminId       Int?
+  adminNom      String
+  action        String
+  inscriptionId Int?
+  etudiant      String?
+  createdAt     DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+model Publicite {
+  id            Int       @id @default(autoincrement())
+  titre         String
+  type          String    // IMAGE | VIDEO
+  mediaUrl      String
+  mediaPublicId String?
+  texte         String?
+  lien          String?
+  dateDebut     DateTime?
+  dateFin       DateTime?
+  active        Boolean   @default(true)
+  vues          Int       @default(0)
+  clics         Int       @default(0)
+  createdAt     DateTime  @default(now())
+}
+
+model CommentaireCours {
+  id        Int      @id @default(autoincrement())
+  lessonId  String
+  userId    Int
+  nom       String
+  role      String
+  contenu   String
+  parentId  Int?
+  createdAt DateTime @default(now())
+
+  @@index([lessonId])
+  @@index([parentId])
+}
+
+model LikeCommentaire {
+  id            Int @id @default(autoincrement())
+  commentaireId Int
+  userId        Int
+
+  @@unique([commentaireId, userId])
+}
+
+model TempsPasse {
+  id       Int      @id @default(autoincrement())
+  userId   Int
+  lessonId String
+  jour     String
+  secondes Int      @default(0)
+  dernier  DateTime @default(now())
+
+  @@unique([userId, lessonId, jour])
 }

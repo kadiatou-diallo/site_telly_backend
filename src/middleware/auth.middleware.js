@@ -1,3 +1,4 @@
+import { noterConnexion } from '../services/connexion.service.js';
 import jwt from 'jsonwebtoken';
 import prisma from '../config/database.js';
 
@@ -31,6 +32,7 @@ export const authenticate = async (req, res, next) => {
           formation: true,
           cohorte:   true,
           status:    true,
+          mode:      true,
           estActif:  true,
         },
       });
@@ -43,7 +45,11 @@ export const authenticate = async (req, res, next) => {
         inscriptionId: inscription?.id        ?? null,
         formation:     inscription?.formation  ?? user.formation ?? null,
         cohorte:       inscription?.cohorte    ?? user.cohorte   ?? null,
+        status:        inscription?.status     ?? null,
+        mode:          inscription?.mode       ?? null,
+        estActif:      inscription?.estActif   ?? false,
       };
+    await noterConnexion(req.user);
     } else {
       // ADMIN / COACH → pas besoin d'inscription
       req.user = {
@@ -87,6 +93,16 @@ export const requireAdminOrCoach = authorize('ADMIN', 'COACH');
 
 /** ADMIN, COACH ou USER */
 export const requireAuth = authorize('ADMIN', 'COACH', 'USER');
+
+/** Réservé aux étudiants validés (devoirs, emploi du temps) */
+export const requireValide = (req, res, next) => {
+  if (req.user.role !== 'USER') return next();
+  if (req.user.status === 'VALIDATED' && req.user.mode !== 'GRATUIT') return next();
+  return res.status(403).json({
+    success: false,
+    message: "Complétez votre inscription pour accéder à cette partie",
+  });
+};
 
 // Export par défaut pour compatibilité avec l'ancien adminMiddleware
 export default requireAdmin;

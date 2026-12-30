@@ -1,3 +1,4 @@
+import { authenticate, requireAdmin } from '../middleware/auth.middleware.js';
 import express from 'express';
 import formationController from '../controllers/formation.controller.js';
 import upload from '../middleware/upload.js';
@@ -19,9 +20,9 @@ router.get('/categorie/:categorie',  formationController.getByCategorie);
 router.get('/:id',                   formationController.getById);
 
 // ── ADMIN ────────────────────────────────────────────────────
-router.post('/',              uploadFields, formationController.create);
-router.put('/:id',            uploadFields, formationController.update);
-router.patch('/:id/toggle',              formationController.toggleActivation);
-router.delete('/:id',                    formationController.delete);
+router.post('/', authenticate, requireAdmin, uploadFields, formationController.create);
+router.put('/:id', authenticate, requireAdmin, uploadFields, formationController.update);
+router.patch('/:id/toggle', authenticate, requireAdmin, formationController.toggleActivation);
+router.delete('/:id', authenticate, requireAdmin, formationController.delete);
 
 export default router;

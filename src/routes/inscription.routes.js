@@ -1,3 +1,6 @@
+import { authorize } from '../middleware/auth.middleware.js';
+import { journal } from '../middleware/journal.middleware.js';
+import { authenticate, requireAdmin } from '../middleware/auth.middleware.js';
 import express from 'express';
 import {
   inscrireFormation,
@@ -18,17 +21,20 @@ const router = express.Router();
 router.post('/inscrire', inscrireFormation);
 router.post('/inscrire-gratuit', inscrireGratuit);
 
+const admin = [authenticate, requireAdmin];
+const secretariat = [authenticate, authorize('ADMIN', 'SECRETAIRE')];
+
 // ── ADMIN ───────────────────────────────────────────────────
-router.get('/admin/pending',          getInscriptionsPendantes);
-router.get('/admin/validated',        getInscriptionsValidees);
-router.get('/admin/stats',            getStatistiques);
-router.post('/admin/valider/:id',     validerInscription);
+router.get('/admin/pending', secretariat, getInscriptionsPendantes);
+router.get('/admin/validated', secretariat, getInscriptionsValidees);
+router.get('/admin/stats', admin, getStatistiques);
+router.post('/admin/valider/:id', secretariat, journal("A validé l'inscription"), validerInscription);
 
 // ✅ NOUVEAU
-router.put('/admin/:id',              modifierInscription);
-router.delete('/admin/:id',           supprimerInscription);
+router.put('/admin/:id', admin, journal("A modifié l'inscription"), modifierInscription);
+router.delete('/admin/:id', admin, journal("A supprimé l'inscription"), supprimerInscription);
 
-router.patch('/:id/marquer-inactif',  marquerEtudiantInactif);
-router.patch('/:id/reactiver',        reactiverEtudiant);
+router.patch('/:id/marquer-inactif', admin, journal("A marqué inactif"), marquerEtudiantInactif);
+router.patch('/:id/reactiver', admin, journal("A réactivé"), reactiverEtudiant);
 
 export default router;

@@ -1,3 +1,4 @@
+import { journal } from '../middleware/journal.middleware.js';
 // src/routes/devoir.routes.js
 import express from "express";
 import multer from "multer";
@@ -14,7 +15,7 @@ import {
   corrigerSoumission,
 } from "../controllers/devoir.controller.js";
 
-import { authenticate, requireAdminOrCoach } from "../middleware/auth.middleware.js";
+import { authenticate, requireAdminOrCoach, requireValide } from "../middleware/auth.middleware.js";
 
 const router = express.Router();
 
@@ -27,11 +28,11 @@ const upload = multer({ storage: multer.memoryStorage() });
 // ============================================================
 
 // GET /api/devoirs/etudiant?inscriptionId=<id>
-router.get("/etudiant", authenticate, getDeviorsEtudiant);
+router.get("/etudiant", authenticate, requireValide, getDeviorsEtudiant);
 
 // POST /api/devoirs/:id/soumettre
 // Body (multipart/form-data) : inscriptionId + fichier
-router.post("/:id/soumettre", authenticate, upload.single("fichier"), soumettreDevoir);
+router.post("/:id/soumettre", authenticate, requireValide, upload.single("fichier"), soumettreDevoir);
 
 // ============================================================
 // 📝 ADMIN/COACH — CRUD Devoirs
@@ -46,13 +47,13 @@ router.get("/:id", authenticate, requireAdminOrCoach, getDevoirById);
 // POST /api/devoirs
 // Body (multipart/form-data) : titre, consigne, formation, cohorte?,
 //   ouvertureAt, deadline, dureeMinutes, fichier?
-router.post("/", authenticate, requireAdminOrCoach, upload.single("fichier"), createDevoir);
+router.post("/", authenticate, requireAdminOrCoach, upload.single("fichier"), journal("A créé un devoir", "contenu"), createDevoir);
 
 // PUT /api/devoirs/:id
-router.put("/:id", authenticate, requireAdminOrCoach, upload.single("fichier"), updateDevoir);
+router.put("/:id", authenticate, requireAdminOrCoach, upload.single("fichier"), journal("A modifié un devoir", "contenu"), updateDevoir);
 
 // DELETE /api/devoirs/:id
-router.delete("/:id", authenticate, requireAdminOrCoach, deleteDevoir);
+router.delete("/:id", authenticate, requireAdminOrCoach, journal("A supprimé un devoir", "contenu"), deleteDevoir);
 
 // ============================================================
 // ✏️  ADMIN/COACH — Soumissions & Correction
@@ -64,7 +65,7 @@ router.delete("/:id", authenticate, requireAdminOrCoach, deleteDevoir);
 router.put(
   "/soumissions/:soumissionId/corriger",
   authenticate,
-  requireAdminOrCoach,
+  requireAdminOrCoach, journal("A corrigé un devoir", "contenu"),
   corrigerSoumission
 );
 

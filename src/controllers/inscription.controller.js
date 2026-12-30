@@ -1,10 +1,12 @@
+import { noter } from '../middleware/journal.middleware.js';
 import prisma from '../config/database.js';
 import { envoyerEmailAdmin, envoyerEmailValidation, envoyerEmailInscription } from '../services/email.service.js';
 import bcrypt from 'bcryptjs';
+import { randomInt } from 'crypto';
 import { calculerDateFinFormation } from '../utils/moisCalendaire.js';
 
 function genererCode() {
-  return Math.floor(1000 + Math.random() * 9000).toString();
+  return randomInt(100000, 1000000).toString();
 }
 
 // ========================================
@@ -60,92 +62,9 @@ async function genererCodeUnique() {
 // 📌 PARTIE PUBLIQUE (CLIENT)
 // ========================================
 
-// Formations payantes : l'inscription reste PENDING jusqu'à la validation admin
+// Inscription unique : code + compte immédiats, statut « en attente »
+// (accès aux cours). La validation par l'admin ouvre le reste.
 export const inscrireFormation = async (req, res) => {
-  try {
-    const { nom, prenom, email, telephone, formationId } = req.body;
-
-    if (!nom || !prenom || !email || !telephone || !formationId) {
-      return res.status(400).json({ message: 'Tous les champs sont obligatoires' });
-    }
-
-    const formation = await prisma.formation.findUnique({
-      where: { id: parseInt(formationId) }
-    });
-
-    if (!formation) {
-      return res.status(404).json({ success: false, message: 'Formation introuvable' });
-    }
-
-    if (!formation.estActif) {
-      return res.status(400).json({ success: false, message: "Cette formation n'est plus disponible" });
-    }
-
-    const existant = await prisma.inscription.findFirst({ where: { email } });
-    if (existant) {
-      return res.status(400).json({ message: 'Cet email est déjà inscrit' });
-    }
-
-    const code = genererCode();
-
-    const inscription = await prisma.inscription.create({
-      data: {
-        nom,
-        prenom,
-        email,
-        telephone,
-        formation: formation.titre,
-        code,
-        status:   'PENDING',
-        estActif: true,
-      }
-    });
-
-    await envoyerEmailAdmin({
-      nomComplet:    `${prenom} ${nom}`,
-      email,
-      telephone,
-      formation:     formation.titre,
-      code,
-      inscriptionId: inscription.id
-    });
-
-    try {
-      await envoyerEmailInscription({
-        nomComplet:    `${prenom} ${nom}`,
-        email,
-        formation:     formation.titre,
-        code,
-        inscriptionId: inscription.id
-      });
-      console.log("✅ Email de confirmation envoyé à l'étudiant");
-    } catch (emailError) {
-      console.error('❌ Erreur email étudiant (non bloquant):', emailError.message);
-    }
-
-    res.status(201).json({
-      success:       true,
-      message:       'Inscription enregistrée avec succès ! Vous recevrez un email de confirmation après validation.',
-      inscriptionId: inscription.id
-    });
-
-  } catch (error) {
-    console.error('❌ Erreur inscription:', error);
-    res.status(500).json({ success: false, message: "Erreur lors de l'inscription" });
-  }
-};
-
-// ========================================
-// 🆓 INSCRIPTION GRATUITE — SANS VALIDATION ADMIN
-//
-//   → inscription créée directement en VALIDATED, mode GRATUIT
-//   → compte User créé tout de suite (mot de passe = code)
-//   → email de bienvenue avec le code envoyé immédiatement
-//
-//   Les 3 autres modes (EN_LIGNE, PRESENTIEL, PONCTUEL) passent par
-//   inscrireFormation puis validerInscription (validation admin + reçu).
-// ========================================
-export const inscrireGratuit = async (req, res) => {
   try {
     const { nom, prenom, email, telephone, formationId, universite, promotion, filiere } = req.body;
 
@@ -153,17 +72,9 @@ export const inscrireGratuit = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Tous les champs sont obligatoires' });
     }
 
-    // Université + filière obligatoires, promotion obligatoire si UNCHK
-    const erreurInfos = verifierInfosGratuit({ universite, promotion, filiere });
-    if (erreurInfos) {
-      return res.status(400).json({ success: false, message: erreurInfos });
-    }
-
     const emailNettoye = String(email).trim().toLowerCase();
 
-    const formation = await prisma.formation.findUnique({
-      where: { id: parseInt(formationId) }
-    });
+    const formation = await prisma.formation.findUnique({ where: { id: parseInt(formationId) } });
     if (!formation) {
       return res.status(404).json({ success: false, message: 'Formation introuvable' });
     }
@@ -171,39 +82,32 @@ export const inscrireGratuit = async (req, res) => {
       return res.status(400).json({ success: false, message: "Cette formation n'est plus disponible" });
     }
 
-    // Email déjà utilisé (inscription ou compte)
+    const memeEmail = { equals: emailNettoye, mode: 'insensitive' };
     const [inscriptionExistante, userExistant] = await Promise.all([
-      prisma.inscription.findFirst({ where: { email: emailNettoye } }),
-      prisma.user.findUnique({ where: { email: emailNettoye } }),
+      prisma.inscription.findFirst({ where: { email: memeEmail } }),
+      prisma.user.findFirst({ where: { email: memeEmail } }),
     ]);
     if (inscriptionExistante || userExistant) {
-      return res.status(400).json({ success: false, message: 'Cet email est déjà inscrit' });
+      return res.status(400).json({ success: false, message: 'Cet email est déjà inscrit. Consultez vos emails.' });
     }
 
-    const code         = await genererCodeUnique();
+    const code = await genererCodeUnique();
     const passwordHash = await bcrypt.hash(code, 10);
-    const infos        = normaliserInfosGratuit({ universite, promotion, filiere });
+    const texte = (v) => (v && String(v).trim()) || null;
 
-    // ── Inscription + compte créés ensemble (tout ou rien) ────────────────
     const [inscription] = await prisma.$transaction([
       prisma.inscription.create({
         data: {
-          nom,
-          prenom,
+          nom, prenom, telephone,
           email:              emailNettoye,
-          telephone,
           formation:          formation.titre,
           code,
-          status:             'VALIDATED',
-          mode:               'GRATUIT',
+          status:             'PENDING',
           estActif:           true,
-          dateDemarrage:      new Date(),
-          dateFinFormation:   null,
           montantInscription: 0,
-          nombreMois:         null,
-          mensualite:         null,
-          cohorte:            null,
-          ...infos,
+          universite:         texte(universite),
+          promotion:          texte(promotion),
+          filiere:            texte(filiere),
         }
       }),
       prisma.user.create({
@@ -213,56 +117,53 @@ export const inscrireGratuit = async (req, res) => {
           password:  passwordHash,
           role:      'USER',
           formation: formation.titre,
-          cohorte:   null,
         }
       }),
     ]);
-    console.log(`✅ Inscription gratuite + compte créés pour ${emailNettoye}`);
 
-    // ── Message de bienvenue avec le code ──────────────────────────────────
     try {
-      await envoyerEmailValidation({
+      await envoyerEmailInscription({
         nomComplet:         `${prenom} ${nom}`,
         email:              emailNettoye,
         formation:          formation.titre,
         code,
-        telephone,
-        mode:               'GRATUIT',
-        montantInscription: 0,
-        nombreMois:         null,
-        mensualite:         null,
-        estPaiementUnique:  false,
-        cohorte:            null,
-        inscriptionId:      inscription.id,
-        universite:         infos.universite,
-        promotion:          infos.promotion,
-        filiere:            infos.filiere,
+        montantInscription: formation.montantInscription,
       });
     } catch (emailError) {
-      // Sans email, l'étudiant n'aurait aucun moyen de connaître son code :
-      // on annule tout pour qu'il puisse réessayer proprement.
-      console.error("❌ Email non envoyé, annulation de l'inscription gratuite:", emailError.message);
+      // Sans email, pas de code : on annule pour permettre de réessayer
+      console.error('❌ Email non envoyé, inscription annulée:', emailError.message);
       await prisma.$transaction([
         prisma.user.delete({ where: { email: emailNettoye } }),
         prisma.inscription.delete({ where: { id: inscription.id } }),
       ]);
-      return res.status(500).json({
-        success: false,
-        message: "Impossible d'envoyer l'email contenant votre code d'accès. Veuillez réessayer dans quelques minutes."
+      return res.status(500).json({ success: false, message: "Impossible d'envoyer votre code. Réessayez dans quelques minutes." });
+    }
+
+    await noter({ adminNom: 'Inscription en ligne', action: "S'est inscrit(e)", inscriptionId: inscription.id, etudiant: `${prenom} ${nom}` });
+
+    try {
+      await envoyerEmailAdmin({
+        nomComplet: `${prenom} ${nom}`, email: emailNettoye, telephone,
+        formation: formation.titre, code, inscriptionId: inscription.id
       });
+    } catch (e) {
+      console.error('❌ Email admin (non bloquant):', e.message);
     }
 
     res.status(201).json({
       success:       true,
-      message:       "Inscription confirmée ! Votre code d'accès vous a été envoyé par email : utilisez-le pour vous connecter.",
+      message:       "Inscription enregistrée ! Votre code d'accès vous a été envoyé par email.",
       inscriptionId: inscription.id
     });
 
   } catch (error) {
-    console.error('❌ Erreur inscription gratuite:', error);
+    console.error('❌ Erreur inscription:', error);
     res.status(500).json({ success: false, message: "Erreur lors de l'inscription" });
   }
 };
+
+// L'ancienne route gratuite pointe sur la même inscription
+export const inscrireGratuit = inscrireFormation;
 
 // ========================================
 // 📌 PARTIE ADMIN
@@ -410,26 +311,22 @@ export const validerInscription = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Cette inscription est déjà validée' });
     }
 
-    // ── Créer le compte User ──────────────────────────────────────────────
+    // ── Compte User : créé à l'inscription (ou ici pour les anciens) ──────
     const existingUser = await prisma.user.findUnique({ where: { email: inscription.email } });
-    if (existingUser) {
-      return res.status(400).json({ success: false, message: 'Un compte existe déjà avec cet email' });
+    if (existingUser && existingUser.role !== 'USER') {
+      return res.status(400).json({ success: false, message: 'Cet email appartient à un compte administrateur' });
     }
-
-    const passwordHash = await bcrypt.hash(inscription.code, 10);
-
-    await prisma.user.create({
-      data: {
-        nom:       `${inscription.prenom} ${inscription.nom}`,
-        email:     inscription.email,
-        password:  passwordHash,
-        role:      'USER',
-        formation: inscription.formation,
-        // Cohorte uniquement pour les modes EN_LIGNE / PRESENTIEL
-        cohorte:   estModePayant(mode) ? parseInt(cohorte) : null,
-      }
-    });
-    console.log(`✅ Compte User créé pour ${inscription.email}`);
+    if (!existingUser) {
+      await prisma.user.create({
+        data: {
+          nom:       `${inscription.prenom} ${inscription.nom}`,
+          email:     inscription.email,
+          password:  await bcrypt.hash(inscription.code, 10),
+          role:      'USER',
+          formation: inscription.formation,
+        }
+      });
+    }
 
     // ── Date de démarrage réelle + date de fin calculée ───────────────────
     // Par défaut : date du jour (= date de validation admin).

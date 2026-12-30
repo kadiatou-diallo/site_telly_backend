@@ -273,7 +273,8 @@ class CourseController {
       const { formation } = req.params;
       const inscriptionId = req.user.inscriptionId;
       
-      const modules = await courseService.getCoursAvecProgression(formation, inscriptionId);
+      const modules = await courseService.getCoursAvecProgression(
+        req.user.role === 'USER' ? null : formation, inscriptionId);
 
       // Vérification des pdfExoUrl
       if (modules && modules.length > 0 && modules[0].lessons && modules[0].lessons.length > 0) {

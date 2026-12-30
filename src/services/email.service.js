@@ -1,5 +1,7 @@
 import nodemailer from 'nodemailer';
 import PDFDocument from 'pdfkit';
+import { existsSync } from 'fs';
+import { fileURLToPath } from 'url';
 
 // ✅ Configuration SMTP
 export const transporter = nodemailer.createTransport({
@@ -9,10 +11,6 @@ export const transporter = nodemailer.createTransport({
   auth: {
     user: process.env.EMAIL_USER,
     pass: process.env.EMAIL_PASS
-  },
-  tls: {
-    rejectUnauthorized: false,
-    ciphers: 'SSLv3'
   },
   pool: true,
   maxConnections: 5,
@@ -173,7 +171,9 @@ const genererRecuInscriptionBuffer = ({
           50, 720, { align: 'center' }
         )
         .text('Conservez ce document précieusement.', { align: 'center' })
-        .text('technologytelly@gmail.com | +221 78 111 87 69', { align: 'center' });
+        .text('technologytelly@gmail.com | +221 78 111 87 69', { align: 'center' })
+        .fillColor('#673f21')
+        .text('Tout paiement est non remboursable.', { align: 'center' });
 
       doc.end();
     } catch (error) {
@@ -290,78 +290,92 @@ const genererGuideBienvenueBuffer = ({
 
 // ============================================================
 // 📧 EMAIL CONFIRMATION D'INSCRIPTION (envoyé immédiatement)
+//    Code d'accès en haut, cours gratuits, invitation WhatsApp,
+//    flyer PDF des formations en pièce jointe.
 // ============================================================
+const FLYER_PATH = fileURLToPath(
+  new URL('../../assets/flyer_formations_tellytech.pdf', import.meta.url)
+);
+const LIEN_WHATSAPP = 'https://wa.me/221781118769?text=' +
+  encodeURIComponent("Bonjour TellyTech, je souhaite compléter mon inscription.");
+
+// Le formulaire est public : on neutralise tout HTML saisi
+const echapper = (v) => String(v ?? '')
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
 export const envoyerEmailInscription = async ({
   nomComplet,
   email,
   formation,
   code,
-  inscriptionId
+  montantInscription   // optionnel : sinon renvoi vers le PDF
 }) => {
   try {
     console.log(`📤 Envoi email inscription à ${email}...`);
+
+    const flyerPresent = existsSync(FLYER_PATH);
+    if (!flyerPresent) console.warn('⚠️ Flyer introuvable :', FLYER_PATH);
+
+    const frais = montantInscription > 0
+      ? `Frais d'inscription : <strong>${montantInscription.toLocaleString('fr-FR')} FCFA</strong>`
+      : `Les frais d'inscription sont indiqués dans ${flyerPresent ? 'le document joint' : 'nos tarifs sur telly-tech.com'}.`;
 
     const mailOptions = {
       from: `"TellyTech Formation" <${process.env.EMAIL_USER}>`,
       to: email,
       replyTo: process.env.EMAIL_USER,
-      subject: `Réception de votre demande d'inscription - TellyTech Formation`,
+      subject: `Votre inscription à TellyTech et votre code d'accès`,
       html: `
-        <div style="font-family: 'Georgia', 'Times New Roman', serif; max-width: 650px; margin: 0 auto; background: #ffffff; border: 1px solid #e5e7eb;">
+        <div style="font-family: Georgia, serif; max-width: 650px; margin: 0 auto; background: #ffffff; border: 1px solid #e5e7eb;">
           <div style="background: #27446e; padding: 30px; text-align: center;">
             <h1 style="color: #ffffff; margin: 0; font-size: 26px; font-weight: normal; letter-spacing: 2px;">TELLYTECH</h1>
-            <p style="color: #ffffff; margin: 8px 0 0 0; font-size: 13px; opacity: 0.9;">École de Formation Professionnelle</p>
           </div>
-          <div style="padding: 50px 40px; line-height: 1.8; color: #1f2937;">
-            <p style="margin: 0 0 25px 0; font-size: 15px;">
-              Dakar, le ${dateDuJour()}
-            </p>
-            <p style="margin: 0 0 25px 0; font-size: 15px;">
-              Madame, Monsieur <strong>${nomComplet}</strong>,
-            </p>
-            <p style="margin: 0 0 20px 0; font-size: 15px; text-align: justify;">
-              Nous accusons bonne réception de votre demande d'inscription à notre formation
-              <strong>"${formation}"</strong> et vous en remercions vivement.
-            </p>
-            <p style="margin: 0 0 20px 0; font-size: 15px; text-align: justify;">
-              Votre dossier est actuellement en cours d'examen par notre équipe pédagogique.
-              Un membre de notre service vous contactera sous peu par téléphone afin de confirmer
-              les modalités de votre inscription et de répondre à l'ensemble de vos questions.
-            </p>
-            <div style="background: #e8f0f7; padding: 25px; margin: 30px 0; border-left: 4px solid #27446e;">
-              <p style="margin: 0 0 15px 0; font-size: 15px; color: #27446e; font-weight: bold;">
-                À propos de notre plateforme de formation
-              </p>
-              <p style="margin: 0; font-size: 14px; line-height: 1.7; text-align: justify;">
-                TellyTech met à votre disposition une plateforme d'apprentissage moderne et intuitive,
-                proposant des cours détaillés, des exercices pratiques et un suivi personnalisé.
-                Vous aurez accès à l'ensemble des ressources pédagogiques dès la validation de votre inscription.
-              </p>
+          <div style="padding: 35px 30px; line-height: 1.7; color: #1f2937; font-size: 15px;">
+            <p>Bonjour <strong>${echapper(nomComplet)}</strong>,</p>
+
+            <div style="background: #e8f0f7; border: 2px solid #27446e; padding: 20px; text-align: center; margin: 20px 0;">
+              <p style="margin: 0;">Votre code d'accès</p>
+              <p style="margin: 8px 0 0 0; font-size: 34px; letter-spacing: 6px; color: #27446e;"><strong>${echapper(code)}</strong></p>
             </div>
-            <p style="margin: 0 0 20px 0; font-size: 15px; text-align: justify;">
-              Nous vous invitons à rester attentif à vos emails ainsi qu'à votre téléphone dans les prochains jours.
+
+            <p>Votre inscription a bien été enregistrée. Vous avez dès maintenant accès à nos
+            <strong>cours gratuits</strong> : connectez-vous sur
+            <a href="https://telly-tech.com" style="color: #27446e;">telly-tech.com</a>
+            avec votre email et ce code.</p>
+
+            <p>Formation souhaitée : <strong>${echapper(formation)}</strong></p>
+
+            <p>Pour devenir officiellement étudiant(e) de TellyTech, il vous reste à compléter
+            votre inscription. Vous bénéficierez alors :</p>
+            <ul>
+              <li>de cours en présentiel, ou d'un suivi en ligne avec un coach ;</li>
+              <li>d'un accompagnement jusqu'à la certification ;</li>
+              <li>d'un accompagnement vers l'insertion professionnelle.</li>
+            </ul>
+
+            <p>${frais}</p>
+
+            <p style="text-align: center; margin: 30px 0;">
+              <a href="${LIEN_WHATSAPP}" style="background: #673f21; color: #ffffff; padding: 14px 24px; text-decoration: none; border-radius: 6px; display: inline-block;">
+                Compléter mon inscription sur WhatsApp
+              </a><br>
+              <span style="font-size: 13px; color: #6b7280;">+221 78 111 87 69</span>
             </p>
-            <p style="margin: 30px 0 10px 0; font-size: 15px;">
-              Nous vous prions d'agréer, Madame, Monsieur, l'expression de nos salutations distinguées.
-            </p>
-              <p style="margin: 15px 0 0 0; color: #9ca3af; font-size: 11px; line-height: 1.5; text-align: justify;">
-              Conformément à nos conditions, tout paiement effectué auprès de TellyTech est définitif et non remboursable.
-            </p>
-            <div style="margin: 40px 0 0 0;">
-              <p style="margin: 0 0 5px 0; font-size: 15px; font-weight: bold; color: #27446e;">Jean Mamady Cissé</p>
-              <p style="margin: 0; font-size: 14px; color: #673f21;">Manager - TellyTech Formation</p>
-            </div>
+
+            ${flyerPresent ? '<p>Vous trouverez en pièce jointe nos formations et nos tarifs.</p>' : ''}
+            <p>À très bientôt,<br><strong>L'équipe TellyTech</strong></p>
+            <p style="color: #9ca3af; font-size: 11px;">Conformément à nos conditions, tout paiement effectué auprès de TellyTech est définitif et non remboursable.</p>
           </div>
-          <div style="background: #f9fafb; padding: 25px 40px; border-top: 1px solid #e5e7eb;">
-            <p style="margin: 0 0 8px 0; color: #27446e; font-size: 14px; font-weight: bold;">Contact</p>
-            <p style="margin: 0; color: #6b7280; font-size: 13px; line-height: 1.6;">
-              Email : technologytelly@gmail.com<br>
-              Téléphone : +221 78 111 87 69<br>
-              Adresse : Dakar, Sénégal
-            </p>
+          <div style="background: #f9fafb; padding: 20px 30px; border-top: 1px solid #e5e7eb; color: #6b7280; font-size: 12px;">
+            Arrêt BRT Liberté 5, rond-point JVC, Dakar<br>
+            technologytelly@gmail.com
           </div>
         </div>
-      `
+      `,
+      attachments: flyerPresent
+        ? [{ filename: 'Formations_TellyTech.pdf', path: FLYER_PATH, contentType: 'application/pdf' }]
+        : []
     };
 
     const info = await transporter.sendMail(mailOptions);
@@ -667,6 +681,8 @@ export const envoyerEmailValidation = async ({
                 pour toute question.
               </p>
               ${signature}
+              ${estGratuit ? '' : `
+              <p style="margin: 25px 0 0 0; padding-top: 12px; border-top: 1px solid #e5e7eb; font-size: 12px; font-weight: bold; color: #673f21;">Tout paiement effectué auprès de TellyTech est non remboursable.</p>`}
             </div>
             <div style="background: #f9fafb; padding: 20px; border-top: 1px solid #e5e7eb;">
               <p style="margin: 0 0 5px 0; color: #27446e; font-size: 13px; font-weight: bold;">Contact</p>

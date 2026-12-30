@@ -1,3 +1,7 @@
+import suiviRoutes from './routes/suivi.routes.js';
+import historiqueRoutes from './routes/historique.routes.js';
+import publiciteRoutes from './routes/publicite.routes.js';
+import commentaireCoursRoutes from './routes/commentaireCours.routes.js';
 import express from "express";
 import dotenv from "dotenv";
 import cors from "cors";
@@ -90,6 +94,10 @@ app.use("/api", commentaireRoutes);
 app.use("/api", likeRoutes);
 app.use("/api", galerieRoutes);
 app.use('/api/campagnes', campagneRoutes);
+app.use('/api/historique', historiqueRoutes);
+app.use('/api/suivi', suiviRoutes);
+app.use('/api/publicites', publiciteRoutes);
+app.use('/api/cours-commentaires', commentaireCoursRoutes);
 
 // 404 - Route non trouvée
 app.use((req, res) => {

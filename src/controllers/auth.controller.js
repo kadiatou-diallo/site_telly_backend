@@ -1,10 +1,11 @@
+import { noterConnexion } from '../services/connexion.service.js';
 import prisma from '../config/database.js';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 
 // ─── Helper ───────────────────────────────────────────────────────────────────
 
-const buildUserResponse = async (user) => {
+export const buildUserResponse = async (user) => {
   const base = {
     id:        user.id,
     email:     user.email,
@@ -23,15 +24,17 @@ const buildUserResponse = async (user) => {
 
     // 🆕 On lit aussi le mode (EN_LIGNE / PRESENTIEL / PONCTUEL / GRATUIT)
     const inscription = await prisma.inscription.findFirst({
-      where:  { email: user.email, status: 'VALIDATED' },
-      select: { id: true, mode: true },
+      where:  { email: user.email },
+      select: { id: true, mode: true, status: true },
     });
 
     base.inscriptionId = inscription?.id   ?? null;
-    base.mode          = inscription?.mode ?? null;
+    base.status        = inscription?.status ?? null;
+    // « En attente » = même parcours que les gratuits côté frontend
+    base.mode          = inscription?.status === 'PENDING' ? 'GRATUIT' : (inscription?.mode ?? null);
 
     if (!base.inscriptionId) {
-      console.warn('⚠️ Aucune inscription validée pour :', user.email);
+      console.warn('⚠️ Aucune inscription pour :', user.email);
     }
   }
 
@@ -43,8 +46,8 @@ export const login = async (req, res) => {
   try {
     const { email, password } = req.body;
 
-    const user = await prisma.user.findUnique({
-      where: { email },
+    const user = await prisma.user.findFirst({
+      where: { email: { equals: String(email ?? '').trim(), mode: 'insensitive' } },
       select: {
         id:        true,
         email:     true,
@@ -65,6 +68,8 @@ export const login = async (req, res) => {
     if (!isValidPassword) {
       return res.status(401).json({ success: false, message: 'Email ou mot de passe incorrect' });
     }
+
+    await noterConnexion(user);
 
     const token = jwt.sign(
       { id: user.id, email: user.email, role: user.role },

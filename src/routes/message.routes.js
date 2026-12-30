@@ -1,3 +1,5 @@
+import { authorize } from '../middleware/auth.middleware.js';
+import { authenticate, requireAdmin } from '../middleware/auth.middleware.js';
 import express from 'express';
 import * as messageController from '../controllers/message.controller.js';
 
@@ -7,6 +9,9 @@ const router = express.Router();
 // @desc    Envoyer un nouveau message
 // @access  Public
 router.post('/', messageController.sendMessage);
+
+// Tout ce qui suit est réservé à l'admin
+router.use(authenticate, authorize('ADMIN', 'SECRETAIRE'));
 
 // @route   GET /api/messages
 // @desc    Récupérer tous les messages
@@ -51,13 +56,3 @@ router.delete('/:id', messageController.deleteMessage);
 router.post('/bulk-delete', messageController.bulkDelete);
 
 export default router;
-
-
-// ============================================
-// 3. Ajouter dans votre src/api/index.js existant
-// ============================================
-
-/*
-import messageRoutes from '../routes/message.routes.js';
-router.use('/messages', messageRoutes);
-*/

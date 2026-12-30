@@ -292,10 +292,11 @@ class CourseService {
     });
   }
 
+  // formation = null → tous les modules de toutes les formations
   async getCoursAvecProgression(formation, inscriptionId) {
     const modules = await prisma.courseModule.findMany({
-      where: { formation },
-      orderBy: { ordre: 'asc' },
+      where: formation ? { formation } : {},
+      orderBy: [{ formation: 'asc' }, { ordre: 'asc' }],
       include: {
         lessons: {
           orderBy: { ordre: 'asc' },
@@ -319,7 +320,9 @@ class CourseService {
       ...module,
       lessons: module.lessons.map((lecon, leconIndex) => {
         const submission = lecon.submissions[0] || null;
-        const accessible = this._isAccessible(modules, moduleIndex, leconIndex);
+        // Le blocage reste à l'intérieur d'une même formation
+        const groupe = modules.filter(m => m.formation === module.formation);
+        const accessible = this._isAccessible(groupe, groupe.indexOf(module), leconIndex);
 
         return {
           ...lecon,

@@ -1,3 +1,4 @@
+import { authorize } from '../middleware/auth.middleware.js';
 // src/routes/emploiDuTemps.routes.js
 import express from "express";
 import {
@@ -10,7 +11,7 @@ import {
   deleteByFormation,
 } from "../controllers/emploiDuTemps.controller.js";
 
-import { authenticate, requireAdminOrCoach } from '../middleware/auth.middleware.js';
+import { authenticate, requireAdminOrCoach, requireValide } from '../middleware/auth.middleware.js';
 
 const router = express.Router();
 
@@ -19,30 +20,30 @@ const router = express.Router();
 // ─────────────────────────────────────────────
 
 // GET /api/emploie?formation=dev-web&cohorte=Cohorte+1
-router.get("/", authenticate, getEmploiDuTemps);
+router.get("/", authenticate, requireValide, getEmploiDuTemps);
 
 // ─────────────────────────────────────────────
 // ROUTES ADMIN
 // ─────────────────────────────────────────────
 
 // GET /api/emploie/all?formation=dev-web&page=1&limit=50
-router.get("/all", authenticate, requireAdminOrCoach, getAllEmploiDuTemps);
+router.get("/all", authenticate, authorize('ADMIN', 'COACH', 'SECRETAIRE'), getAllEmploiDuTemps);
 
 // POST /api/emploie
 // Body: { formation, cohorte, jour, heureDebut, heureFin, matiere, type, salle? }
-router.post("/", authenticate, requireAdminOrCoach, createCreneaux);
+router.post("/", authenticate, authorize('ADMIN'), createCreneaux);
 
 // POST /api/emploie/bulk
 // Body: { creneaux: [ { formation, cohorte, jour, heureDebut, heureFin, matiere, type, salle? }, ... ] }
-router.post("/bulk",authenticate, requireAdminOrCoach, createBulkCreneaux);
+router.post("/bulk",authenticate, authorize('ADMIN'), createBulkCreneaux);
 
 // PUT /api/emploie/:id
-router.put("/:id", authenticate,requireAdminOrCoach, updateCreneau);
+router.put("/:id", authenticate,authorize('ADMIN'), updateCreneau);
 
 // DELETE /api/emploie/:id
-router.delete("/:id", authenticate, requireAdminOrCoach, deleteCreneau);
+router.delete("/:id", authenticate, authorize('ADMIN'), deleteCreneau);
 
 // DELETE /api/emploie/formation/:formation?cohorte=Cohorte+1
-router.delete("/formation/:formation", authenticate, requireAdminOrCoach, deleteByFormation);
+router.delete("/formation/:formation", authenticate, authorize('ADMIN'), deleteByFormation);
 
 export default router;

@@ -1,3 +1,4 @@
+import { journal } from '../middleware/journal.middleware.js';
 import express from 'express';
 import multer from 'multer';
 import courseController from '../controllers/course.controller.js';
@@ -72,23 +73,23 @@ router.get('/public/modules', (req, res) => courseController.getModulesPublics(r
 
 // ── ADMIN / COACH — Modules ───────────────────────────────
 router.get(   '/admin/all',         authenticate, requireAdminOrCoach, (req, res) => courseController.getAllCours(req, res));
-router.post(  '/admin/modules',     authenticate, requireAdminOrCoach, (req, res) => courseController.creerModule(req, res));
-router.put(   '/admin/modules/:id', authenticate, requireAdminOrCoach, (req, res) => courseController.modifierModule(req, res));
-router.delete('/admin/modules/:id', authenticate, requireAdminOrCoach, (req, res) => courseController.supprimerModule(req, res));
+router.post(  '/admin/modules',     authenticate, requireAdminOrCoach, journal("A créé un module", "contenu"), (req, res) => courseController.creerModule(req, res));
+router.put(   '/admin/modules/:id', authenticate, requireAdminOrCoach, journal("A modifié un module", "contenu"), (req, res) => courseController.modifierModule(req, res));
+router.delete('/admin/modules/:id', authenticate, requireAdminOrCoach, journal("A supprimé un module", "contenu"), (req, res) => courseController.supprimerModule(req, res));
 
 // ── 🆕 ADMIN / COACH — Image du module (optionnelle) ──────
-router.put(   '/admin/modules/:id/image', authenticate, requireAdminOrCoach, uploadImage, (req, res) => courseController.definirImageModule(req, res));
-router.delete('/admin/modules/:id/image', authenticate, requireAdminOrCoach,              (req, res) => courseController.supprimerImageModule(req, res));
+router.put(   '/admin/modules/:id/image', authenticate, requireAdminOrCoach, uploadImage, journal("A modifié un module", "contenu"), (req, res) => courseController.definirImageModule(req, res));
+router.delete('/admin/modules/:id/image', authenticate, requireAdminOrCoach, journal("A supprimé un module", "contenu"),              (req, res) => courseController.supprimerImageModule(req, res));
 
 // ── ADMIN / COACH — Leçons ────────────────────────────────
-router.post(  '/admin/lessons',     authenticate, requireAdminOrCoach, uploadCours, (req, res) => courseController.creerLecon(req, res));
-router.put(   '/admin/lessons/:id', authenticate, requireAdminOrCoach, uploadCours, (req, res) => courseController.modifierLecon(req, res));
-router.delete('/admin/lessons/:id', authenticate, requireAdminOrCoach,              (req, res) => courseController.supprimerLecon(req, res));
+router.post(  '/admin/lessons',     authenticate, requireAdminOrCoach, uploadCours, journal("A créé une leçon", "contenu"), (req, res) => courseController.creerLecon(req, res));
+router.put(   '/admin/lessons/:id', authenticate, requireAdminOrCoach, uploadCours, journal("A modifié une leçon", "contenu"), (req, res) => courseController.modifierLecon(req, res));
+router.delete('/admin/lessons/:id', authenticate, requireAdminOrCoach, journal("A supprimé une leçon", "contenu"),              (req, res) => courseController.supprimerLecon(req, res));
 
 // ── ADMIN / COACH — Soumissions ───────────────────────────
 router.get(   '/admin/submissions',           authenticate, requireAdminOrCoach, (req, res) => submissionController.getToutesSoumissions(req, res));
 router.get(   '/admin/submissions/stats',     authenticate, requireAdminOrCoach, (req, res) => submissionController.getStatistiques(req, res));
-router.patch( '/admin/submissions/:id/noter', authenticate, requireAdminOrCoach, (req, res) => submissionController.noter(req, res));
+router.patch( '/admin/submissions/:id/noter', authenticate, requireAdminOrCoach, journal("A noté un exercice", "contenu"), (req, res) => submissionController.noter(req, res));
 
 // ── ÉTUDIANT ──────────────────────────────────────────────
 router.get( '/submissions/mes-resultats', authenticate,                  (req, res) => submissionController.getMesSoumissions(req, res));
